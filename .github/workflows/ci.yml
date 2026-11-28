@@ -49,32 +49,53 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-  docker-validation:
-    name: Docker build validation
-    runs-on: ubuntu-latest
+  images:
     needs: [backend-tests, frontend-checks]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - service: backend
+            context: .
+          - service: frontend
+            context: frontend
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      - name: Build backend image
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build image and publish on main
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: backend/Dockerfile
-          push: false
-          tags: phytoscan-backend:ci
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
-      - name: Build frontend image
-        uses: docker/build-push-action@v6
+          context: ${{ matrix.context }}
+          file: ${{ matrix.service }}/Dockerfile
+          tags: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/phytoscan-${{ matrix.service }}:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: images
+    runs-on: ubuntu-latest
+    concurrency: phytoscan-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
-          context: ./frontend
-          file: frontend/Dockerfile
-          push: false
-          tags: phytoscan-frontend:ci
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
-      - name: Validate Docker Compose configuration
-        run: docker compose config --quiet
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy tested images to EC2
+        run: bash deploy.sh
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+          APP_DIR: ${{ vars.EC2_APP_DIR }}
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}

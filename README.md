@@ -7,8 +7,7 @@ Plant disease classification using two existing trained Keras models: a Custom C
 ```text
 Phytoscan.ai/
 ├── .github/workflows/
-│   ├── ci.yml                 # Tests, frontend build and Docker validation
-│   └── deploy.yml             # Publish images and deploy to EC2 through SSM
+│   └── ci.yml             # Test, build images and deploy to EC2
 ├── backend/
 │   ├── app/
 │   │   ├── config.py          # Paths and environment settings
@@ -145,89 +144,18 @@ npm run build
 
 The Docker validation job in GitHub Actions builds both production images after the tests pass.
 
-## 7. Push the rebuilt project to your existing GitHub repository
+## 7. GitHub Actions and deployment
 
-First make a backup of your current project folder. Open PowerShell in the existing repository root and check its state:
+Pull requests targeting main run API tests, frontend tests and both Docker builds.
+Pushes to main also publish the images to Docker Hub with the commit SHA as the tag.
+GitHub Actions then sends the production Compose configuration to EC2 through SSM
+and waits for the deployment result.
 
-```powershell
-git status
-git remote -v
-git branch --show-current
-Test-Path .git
-```
-
-Confirm that the remote is your intended repository, the branch is `main`, and `Test-Path .git` returns `True`. Commit or stash any changes you still need. Do not delete the `.git` directory.
-
-After backing up, remove the old working-tree files while keeping `.git`. Replace the example ZIP path with the location where you saved this rebuilt project archive:
-
-```powershell
-Get-ChildItem -Force | Where-Object { $_.Name -ne ".git" } | Remove-Item -Recurse -Force
-Expand-Archive -Path "$HOME\Downloads\Phytoscan.ai_rebuilt.zip" -DestinationPath "." -Force
-```
-
-This removes stale files from the old version, including tracked build output and cache folders, while preserving the existing GitHub connection and commit history. Then stage and review the changes:
-
-```powershell
-git status
-git add -A
-git status
-git diff --cached --stat
-git diff --cached --name-status
-```
-
-Check that these original assets are included:
-
-```text
-models/best_custom_cnn.keras
-models/mobilenetv2.keras
-notebooks/pipeline.ipynb
-labels.json
-```
-
-Commit and push:
-
-```powershell
-git commit -m "Rebuild PhytoScan AI application"
-git push origin main
-```
-
-Do not delete the `.git` directory. Do not run `git init` again in the existing repository. This is an ordinary update to your current repository, not a new repository.
-
-If Git reports that a model file exceeds a repository file-size limit, stop and resolve that separately (for example, with Git LFS); do not remove the model assets from the Docker build context.
-
-## 8. GitHub Actions and CI/CD setup
-
-### Step A — CI workflow
-
-The included `ci.yml` runs on pushes and pull requests targeting `main`. It:
-
-1. Installs backend test dependencies and runs pytest.
-2. Installs frontend dependencies, runs Vitest and builds the React app.
-3. Builds both Docker images and validates `docker-compose.yml`.
-
-No AWS credentials are required for this CI workflow.
-
-### Step B — GitHub Container Registry
-
-The deployment workflow publishes these images:
-
-```text
-ghcr.io/<your-github-owner>/phytoscan-backend:<commit-sha>
-ghcr.io/<your-github-owner>/phytoscan-frontend:<commit-sha>
-```
-
-The workflow derives the owner from the repository automatically. It does not use the previous account name hard-coded in your old workflow.
-
-GHCR packages are private by default. This deployment example uses public images so the EC2 machine can pull them without storing a registry password. On the first run, the image-publish job will create the two packages; the EC2 pull may fail until you change their visibility. After the images have been published:
-
-1. Open your GitHub profile or organization.
-2. Open Packages.
-3. Open `phytoscan-backend`, then Package settings.
-4. Change package visibility to Public.
-5. Repeat for `phytoscan-frontend`.
-6. Re-run **Build, Publish and Deploy Phytoscan** from Actions.
-
-After both packages are public, later pushes to `main` can deploy automatically. If you prefer private packages, configure a read-only GHCR login on the EC2 instance before deployment instead. Do not put a personal access token directly in this repository or workflow file.
+Set the repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`
+(a Docker Hub token with write access). Create the repositories
+`phytoscan-backend` and `phytoscan-frontend` under that Docker Hub account.
+EC2 must be able to pull both images. Use public repositories or configure a
+read-only Docker Hub login for the user running Docker on EC2.
 
 ### Step C — AWS prerequisites
 
@@ -316,18 +244,6 @@ Create these **repository variables**:
 
 Use your real AWS values; the examples above are not credentials or confirmed deployment details.
 
-### Step E — Run deployment
-
-After a successful push to `main`, the deploy workflow:
-
-1. Checks that the CI workflow succeeded for a push to `main`.
-2. Builds and publishes the backend and frontend images to GHCR.
-3. Assumes your AWS role using GitHub OIDC.
-4. Sends a deployment command to EC2 through AWS Systems Manager.
-5. Pulls the new images and recreates the containers.
-
-You can also run it manually from GitHub → Actions → **Build, Publish and Deploy Phytoscan** → Run workflow. Check the workflow run and SSM command output if deployment fails.
-
 ## 9. How to explain the architecture in an interview
 
 **Frontend:** React and TypeScript handle image upload, preview, model selection, loading and result display. The browser sends the image as multipart form data to the API.
@@ -338,7 +254,7 @@ You can also run it manually from GitHub → Actions → **Build, Publish and De
 
 **Docker:** Docker packages the API and frontend separately. Nginx serves the React build and forwards `/api` requests to FastAPI over the internal Docker network. Docker Compose starts the services in the correct order and checks backend health.
 
-**CI/CD:** GitHub Actions runs backend and frontend tests, builds the production images, publishes them to GHCR, and can deploy the images to EC2 through AWS Systems Manager using GitHub OIDC.
+**CI/CD:** GitHub Actions runs backend and frontend tests, builds the production images, publishes them to Docker Hub, and can deploy the images to EC2 through AWS Systems Manager using GitHub OIDC.
 
 ## 10. Important notes
 

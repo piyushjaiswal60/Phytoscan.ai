@@ -17,8 +17,8 @@ def client(monkeypatch):
         model_service.labels = [f"class_{index}" for index in range(38)]
         model_service.models = {"custom_cnn": object(), "mobilenetv2": object()}
 
-    def fake_predict(_image_bytes, model_name):
-        label = "Grape___Black_rot" if model_name == "custom_cnn" else "Grape___Black_rot"
+    def fake_predict(_image_batch, _model_name):
+        label = "Grape___Black_rot"
         return [
             Prediction(class_name=label, confidence=0.96),
             Prediction(class_name="Grape___Esca_(Black_Measles)", confidence=0.02),
@@ -114,3 +114,12 @@ def test_rejects_large_image(client):
         params={"model": "custom_cnn"},
     )
     assert response.status_code == 413
+
+
+def test_rejects_empty_image(client):
+    response = client.post(
+        "/predict?model=custom_cnn",
+        files={"file": ("leaf.png", b"", "image/png")},
+    )
+    assert response.status_code == 400
+    assert "empty" in response.json()["detail"]
