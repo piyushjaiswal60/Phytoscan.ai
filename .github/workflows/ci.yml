@@ -50,15 +50,9 @@ jobs:
         run: npm run build
 
   images:
+    name: Docker build validation
     needs: [backend-tests, frontend-checks]
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - service: backend
-            context: .
-          - service: frontend
-            context: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -68,15 +62,26 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build image and publish on main
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build backend image and publish on main
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.service }}/Dockerfile
-          tags: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/phytoscan-${{ matrix.service }}:${{ github.sha }}
+          context: .
+          file: backend/Dockerfile
+          tags: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/phytoscan-backend:${{ github.sha }}
           push: ${{ github.event_name == 'push' }}
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build frontend image and publish on main
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          file: frontend/Dockerfile
+          tags: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/phytoscan-frontend:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
 
   deploy:
     if: github.event_name == 'push'
