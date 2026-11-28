@@ -78,7 +78,6 @@ jobs:
         with:
           context: frontend
           file: frontend/Dockerfile
-          build-args: VITE_BUILD_COMMIT=${{ github.sha }}
           tags: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/phytoscan-frontend:${{ github.sha }}
           push: ${{ github.event_name == 'push' }}
           cache-from: type=gha,scope=frontend
