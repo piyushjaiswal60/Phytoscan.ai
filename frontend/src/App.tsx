@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, ArrowDown, ArrowUpRight, Check, CheckCircle2, CircleAlert,
+  Activity, ArrowUpRight, Check, CheckCircle2, CircleAlert,
   CloudUpload, Cpu, FlaskConical, Leaf, LoaderCircle, Moon, ScanLine,
   ShieldCheck, Sprout, Sun, Workflow,
 } from "lucide-react";
@@ -11,9 +11,8 @@ import type { CompareResponse, HealthResponse, ModelName, PredictionResponse } f
 
 type ScanMode = "compare" | ModelName;
 
-const buildCommit = import.meta.env.VITE_BUILD_COMMIT;
-
 function App() {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [mode, setMode] = useState<ScanMode>("compare");
@@ -94,7 +93,7 @@ function App() {
           <div className="left-column">
             <article className="panel upload-panel">
               <div className="panel-heading"><div className="panel-step">01</div><div><h3>Upload leaf image</h3><p>Choose a clear, well-lit photo of a plant leaf.</p></div></div>
-              <ImageDropzone file={file} preview={preview} onFileChange={handleFileChange} />
+              <ImageDropzone inputRef={inputRef} file={file} preview={preview} onFileChange={handleFileChange} />
               <div className="upload-footnote"><ShieldCheck size={14} /> Your image is processed by the model and is not stored by this application.</div>
             </article>
 
@@ -114,7 +113,13 @@ function App() {
           <div className="right-column" id="results">
             <article className="panel results-panel">
               <div className="results-header"><div><div className="section-kicker">ANALYSIS OUTPUT</div><h3>Scan results</h3></div><span className={`results-state ${results ? "complete" : "waiting"}`}><span />{results ? "Analysis complete" : isLoading ? "Processing" : "Awaiting scan"}</span></div>
-              {!results && !isLoading && <div className="empty-results"><div className="empty-illustration"><div className="empty-ring" /><Leaf size={44} strokeWidth={1.35} /></div><h4>Your results will appear here</h4><p>Upload a leaf image, select an analysis mode, and start the scan to see the model predictions.</p><div className="empty-hint"><ArrowDown size={14} /> Begin with step 01</div></div>}
+              {!results && !isLoading && <div className="empty-results"><div className="empty-illustration"><div className="empty-ring" /><Leaf size={44} strokeWidth={1.35} /></div><h4>{file ? "Ready to analyse" : "Start with a leaf photo"}</h4>
+                <p>{file ? "Your photo is ready. Run the selected analysis to see the top predictions." : "Choose a JPG or PNG image up to 5 MB to scan your leaf."}</p>
+                <button type="button" className="empty-hint" onClick={file ? handleScan : () => inputRef.current?.click()}>
+                  {file ? <ScanLine size={15} /> : <CloudUpload size={15} />}
+                  {file ? "Analyse this leaf" : "Choose a leaf photo"}
+                </button>
+              </div>}
               {isLoading && <div className="loading-state"><div className="loading-orb"><LoaderCircle className="spin" size={33} /></div><h4>Reading leaf patterns</h4><p>Preparing image and running the selected deep-learning model{isComparison ? "s" : ""}.</p><div className="loading-track"><span /></div></div>}
               {results && <div className="results-content">
                 {agreement !== null && <div className={`agreement-banner ${agreement ? "agreed" : "diverged"}`}>{agreement ? <CheckCircle2 size={19} /> : <CircleAlert size={19} />}<div><strong>{agreement ? "Both models agree" : "Different model predictions"}</strong><span>{agreement ? "Both models returned the same top-ranked class." : "The models returned different top-ranked classes. Review both probability distributions."}</span></div></div>}
@@ -134,11 +139,7 @@ function App() {
           <div className="pipeline-step"><span className="pipeline-number">04</span><div className="pipeline-icon"><CheckCircle2 size={20} /></div><strong>Top predictions</strong><span>Class and confidence scores</span></div>
         </div></section>
       </main>
-      <footer className="footer"><a className="footer-brand" href="#top"><span className="footer-mark"><Leaf size={15} /></span> phyto<span>scan</span><b>.ai</b></a><span>Built with TensorFlow, FastAPI, React & Docker</span>{buildCommit ? (
-        <a className="footer-copy" href={`https://github.com/piyushjaiswal60/Phytoscan.ai/commit/${buildCommit}`}>
-          Build {buildCommit.slice(0, 7)}
-        </a>
-      ) : <span className="footer-copy">Local build</span>}</footer>
+      <footer className="footer"><a className="footer-brand" href="#top"><span className="footer-mark"><Leaf size={15} /></span> phyto<span>scan</span><b>.ai</b></a><span>Built with TensorFlow, FastAPI, React & Docker</span><span className="footer-copy">Plant disease classification · 38 classes</span></footer>
     </div>
   );
 }

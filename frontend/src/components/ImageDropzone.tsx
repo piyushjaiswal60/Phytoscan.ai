@@ -1,15 +1,15 @@
-import { useRef, useState } from "react";
+import { useState, type RefObject } from "react";
 import { ImagePlus, Leaf, Trash2, UploadCloud } from "lucide-react";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 interface ImageDropzoneProps {
   file: File | null;
+  inputRef: RefObject<HTMLInputElement>;
   preview: string | null;
   onFileChange: (file: File | null, error?: string) => void;
 }
 
-export function ImageDropzone({ file, preview, onFileChange }: ImageDropzoneProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+export function ImageDropzone({ file, preview, inputRef, onFileChange }: ImageDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
 
   function acceptFile(nextFile?: File) {
