@@ -88,12 +88,11 @@ class ModelService:
         # their own Rescaling layer, as defined in the training notebook.
         return np.expand_dims(image_array, axis=0)
 
-    def predict(self, image_bytes: bytes, model_name: ModelName) -> list[Prediction]:
+    def predict(self, image_batch: np.ndarray, model_name: ModelName) -> list[Prediction]:
         """Return the three highest class probabilities for one model."""
         if not self.is_ready:
             raise RuntimeError("The prediction models are not ready")
 
-        image_batch = self.prepare_image(image_bytes)
         model = self.models[model_name]
 
         # One API worker is used in Docker. The lock also protects model calls

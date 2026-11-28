@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
 
-from .config import APP_NAME, CORS_ORIGINS, MAX_UPLOAD_SIZE
+from .config import APP_NAME, CORS_ORIGINS, IMAGE_SIZE, MAX_UPLOAD_SIZE
 from .model_service import model_service
 from .schemas import (
     CompareResponse,
@@ -57,11 +57,15 @@ async def read_valid_image(file: UploadFile) -> bytes:
         )
     except ValidationError as error:
         fields = {str(item["loc"][0]) for item in error.errors()}
+        if not contents:
+            raise HTTPException(status_code=400, detail="The uploaded file is empty.") from error
         if "size" in fields:
             raise HTTPException(
                 status_code=413,
                 detail="Image is too large. Please upload an image up to 5 MB.",
             ) from error
+        if "filename" in fields:
+            raise HTTPException(status_code=400, detail="Invalid filename.") from error
         raise HTTPException(
             status_code=415,
             detail="Unsupported file type. Please upload a JPEG or PNG image.",
@@ -99,7 +103,7 @@ async def list_models() -> dict[str, object]:
     return {
         "available_models": ["custom_cnn", "mobilenetv2"],
         "classes_count": len(model_service.labels),
-        "image_size": [224, 224],
+        "image_size": list(IMAGE_SIZE),
     }
 
 
@@ -111,7 +115,8 @@ async def predict(
     image_bytes = await read_valid_image(file)
 
     try:
-        predictions = model_service.predict(image_bytes, model)
+        image_batch = model_service.prepare_image(image_bytes)
+        predictions = model_service.predict(image_batch, model)
     except Exception as error:
         logger.exception("Prediction failed for %s", model)
         raise HTTPException(
@@ -127,8 +132,9 @@ async def compare_models(file: UploadFile = File(...)) -> CompareResponse:
     image_bytes = await read_valid_image(file)
 
     try:
-        custom_predictions = model_service.predict(image_bytes, "custom_cnn")
-        mobilenet_predictions = model_service.predict(image_bytes, "mobilenetv2")
+        image_batch = model_service.prepare_image(image_bytes)
+        custom_predictions = model_service.predict(image_batch, "custom_cnn")
+        mobilenet_predictions = model_service.predict(image_batch, "mobilenetv2")
     except Exception as error:
         logger.exception("Model comparison failed")
         raise HTTPException(
