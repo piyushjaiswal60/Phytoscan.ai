@@ -11,6 +11,8 @@ import type { CompareResponse, HealthResponse, ModelName, PredictionResponse } f
 
 type ScanMode = "compare" | ModelName;
 
+const buildCommit = import.meta.env.VITE_BUILD_COMMIT;
+
 function App() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -132,7 +134,11 @@ function App() {
           <div className="pipeline-step"><span className="pipeline-number">04</span><div className="pipeline-icon"><CheckCircle2 size={20} /></div><strong>Top predictions</strong><span>Class and confidence scores</span></div>
         </div></section>
       </main>
-      <footer className="footer"><a className="footer-brand" href="#top"><span className="footer-mark"><Leaf size={15} /></span> phyto<span>scan</span><b>.ai</b></a><span>Built with TensorFlow, FastAPI, React & Docker</span><span className="footer-copy">Plant disease classification · 38 classes</span></footer>
+      <footer className="footer"><a className="footer-brand" href="#top"><span className="footer-mark"><Leaf size={15} /></span> phyto<span>scan</span><b>.ai</b></a><span>Built with TensorFlow, FastAPI, React & Docker</span>{buildCommit ? (
+        <a className="footer-copy" href={`https://github.com/piyushjaiswal60/Phytoscan.ai/commit/${buildCommit}`}>
+          Build {buildCommit.slice(0, 7)}
+        </a>
+      ) : <span className="footer-copy">Local build</span>}</footer>
     </div>
   );
 }
